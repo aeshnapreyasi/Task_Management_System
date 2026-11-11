@@ -1,16 +1,16 @@
-import React from "react";
-
-function CreateTask({ onClose, onSubmit, saving }) {
+function CreateTask({ onClose, onSubmit, saving, employees = [] }) {
   const handleSubmit = (event) => {
     event.preventDefault();
 
     const formData = new FormData(event.currentTarget);
 
+    // NEW: Include the selected employee's ID in task data.
     const taskData = {
       title: formData.get("title").trim(),
       description: formData.get("description").trim(),
       priority: formData.get("priority"),
       dueDate: formData.get("dueDate") || null,
+      employeeId: formData.get("employeeId"),
     };
 
     onSubmit(taskData);
@@ -19,52 +19,80 @@ function CreateTask({ onClose, onSubmit, saving }) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-5 max-h-[55vh] space-y-4 overflow-y-auto rounded-xl border border-[#303136] bg-[#111214] p-5"
+      className="mt-5 max-h-[55vh] space-y-4 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-5"
     >
-      <h3 className="text-lg font-semibold text-white">Create New Task</h3>
+      <h3 className="text-lg font-semibold text-slate-900">Create New Task</h3>
 
       <div>
-        <lable className="mb-2 block text-sm text-gray-300">Task title</lable>
+        <label className="mb-2 block text-sm text-slate-700">Task title</label>
         <input
           type="text"
           name="title"
           placeholder="Enter task title"
           maxLength={200}
           required
-          className="w-full rounded-lg border border-[#303136] bg-[#1C1D21] px-3 py-2 text-white outline-none focus:border-violet-500"
+          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-900 outline-none focus:border-sky-800"
         />
       </div>
 
       <div>
-        <lable className="mb-2 block text-sm text-gray-300">Description</lable>
-
+        <label className="mb-2 block text-sm text-slate-700">Description</label>
         <textarea
           name="description"
           placeholder="Enter task description"
           rows={3}
-          className="w-full rounded-lg border border-[#303136] bg-[#1C1D21] px-3 py-2 text-white outline-none focus:border-violet-500"
+          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-900 outline-none focus:border-sky-800"
         />
       </div>
 
+      {/* NEW: Dropdown lists only employees assigned to this project. */}
       <div>
-        <lable className="mb-2 block text-sm text-gray-300">Priority</lable>
+        <label className="mb-2 block text-sm text-slate-700">
+          Assign Task To
+        </label>
+        <select
+          name="employeeId"
+          defaultValue=""
+          required
+          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-900 outline-none focus:border-sky-800"
+        >
+          <option value="" disabled>
+            Select an employee
+          </option>
+
+          {employees.map((employee) => (
+            <option key={employee.id} value={employee.id}>
+              {employee.name} ({employee.email})
+            </option>
+          ))}
+        </select>
+
+        {employees.length === 0 && (
+          <p className="mt-2 text-sm text-amber-700">
+            No employees are assigned to this project yet.
+          </p>
+        )}
+      </div>
+
+      <div>
+        <label className="mb-2 block text-sm text-slate-700">Priority</label>
         <select
           name="priority"
-          defaultValue= "MEDIUM"
-          className="w-full rounded-lg border border-[#303136] bg-[#1C1D21] px-3 py-2 text-white outline-none focus:border-violet-500"
+          defaultValue="MEDIUM"
+          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-900 outline-none focus:border-sky-800"
         >
-          <option value="LOW"> Low </option>
-          <option value="MEDIUM"> Medium </option>
-          <option value="HIGH"> High </option>
+          <option value="LOW">Low</option>
+          <option value="MEDIUM">Medium</option>
+          <option value="HIGH">High</option>
         </select>
       </div>
 
       <div>
-        <label className="mb-2 block text-sm text-gray-300">Due Date</label>
+        <label className="mb-2 block text-sm text-slate-700">Due Date</label>
         <input
           type="date"
           name="dueDate"
-          className="w-full rounded-lg border border-[#303136] bg-[#1C1D21] px-3 py-2 text-white outline-none focus:border-violet-500"
+          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-900 outline-none focus:border-sky-800"
         />
       </div>
 
@@ -73,15 +101,15 @@ function CreateTask({ onClose, onSubmit, saving }) {
           type="button"
           onClick={onClose}
           disabled={saving}
-          className="rounded-lg border border-[#303136] px-4 text-sm text-gray-300 hover:bg-[#303136] disabled:opacity-50"
+          className="rounded-lg border border-slate-200 px-4 text-sm text-slate-700 hover:bg-white disabled:opacity-50"
         >
           Cancel
         </button>
 
         <button
           type="submit"
-          disabled={saving}
-          className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-500 disabled:opacity-50"
+          disabled={saving || employees.length === 0}
+          className="rounded-lg bg-sky-900 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {saving ? "Creating..." : "Create Task"}
         </button>
