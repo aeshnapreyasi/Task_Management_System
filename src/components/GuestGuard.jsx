@@ -10,33 +10,35 @@ function GuestGuard() {
   const [verificationError, setVerificationError] = useState("");
 
   useEffect(() => {
-    if (!loading) return;
-
     let cancelled = false;
     const controller = new AbortController();
 
     async function verifySession() {
+      dispatch(setLoading(true));
+
       try {
         const response = await fetch("/api/auth/me", {
           credentials: "include",
           signal: controller.signal,
         });
+
         const result = await response.json();
 
         if (!response.ok) {
           if (response.status === 401) {
-            if (!cancelled) dispatch(clearUser());
+            dispatch(clearUser());
             return;
           }
+
           throw new Error(result.message || "Could not verify your session.");
         }
 
-        if (!cancelled) dispatch(setUser(result.user));
+        if (!cancelled) {
+          dispatch(setUser(result.user));
+        }
       } catch (error) {
         if (!cancelled && error.name !== "AbortError") {
-          setVerificationError(
-            error.message || "Could not verify your session.",
-          );
+          setVerificationError(error.message);
           dispatch(clearUser());
         }
       } finally {
@@ -44,28 +46,33 @@ function GuestGuard() {
       }
     }
 
+    const handlePageShow = () => {
+      verifySession();
+    };
+
     verifySession();
+
+    window.addEventListener("pageshow", handlePageShow);
 
     return () => {
       cancelled = true;
       controller.abort();
+      window.removeEventListener("pageshow", handlePageShow);
     };
-  }, [dispatch, loading]);
+  }, [dispatch]);
 
   if (loading) {
     return <p>Checking your login...</p>;
   }
 
-  //logged-in users cannot access login/register pages
+  // Logged-in users cannot access the login page.
   if (user) {
     return <Navigate to="/dashboard" replace />;
   }
 
   return (
     <>
-      {verificationError && (
-        <p role="alert">{verificationError}</p>
-      )}
+      {verificationError && <p role="alert">{verificationError}</p>}
       <Outlet />
     </>
   );

@@ -1,19 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
+import Sidebar from "./Sidebar";
+import useSidebarCollapsed from "./useSidebarCollapsed";
+import LogoutButton from "./LogoutButton";
 import {
   ArrowRight,
   BarChart3,
   CalendarDays,
-  Check,
   CheckSquare,
   FolderKanban,
-  LayoutDashboard,
-  ListChecks,
-  LogOut,
   Mail,
-  Search,
-  SquareKanban,
+  Users,
+  Check,
 } from "lucide-react";
 import {
   CartesianGrid,
@@ -24,15 +23,12 @@ import {
   YAxis,
 } from "recharts";
 import { clearUser } from "../redux/authSlice";
-import {
-  ChartContainer,
-  ChartTooltipContent,
-} from "./ui/chart";
+import { ChartContainer, ChartTooltipContent } from "./ui/chart";
 
 const chartConfig = {
   completed: { label: "Completed", color: "#075985" },
   pending: { label: "Pending", color: "#cbd5e1" },
-  inProgress: { label: "In progress", color: "#7db8f5" },
+  inProgress: { label: "In Progress", color: "#7db8f5" },
 };
 
 const initialAnalytics = {
@@ -42,6 +38,7 @@ const initialAnalytics = {
     completedTasks: 0,
     inProgressTasks: 0,
     pendingTasks: 0,
+    overdueTasks: 0,
   },
   projects: [],
   trend: [],
@@ -57,6 +54,10 @@ function formatShortDate(value) {
 
 function DashboardPage() {
   const user = useSelector((state) => state.auth.user);
+  const { collapsed: sidebarCollapsed, toggleSidebar } = useSidebarCollapsed();
+  const canViewAnalytics = ["ADMIN", "MANAGER", "EMPLOYEE"].includes(
+    user?.role,
+  );
   const [analytics, setAnalytics] = useState(initialAnalytics);
   const [period, setPeriod] = useState(30);
   const [search, setSearch] = useState("");
@@ -69,8 +70,10 @@ function DashboardPage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    async function fetchAnalytics() {
-      setLoading(true);
+    async function fetchAnalytics(showLoading = false) {
+      if (showLoading) {
+        setLoading(true);
+      }
       setError("");
 
       try {
@@ -90,12 +93,29 @@ function DashboardPage() {
           setError(requestError.message || "Unable to load dashboard data.");
         }
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted && showLoading) setLoading(false);
       }
     }
 
-    fetchAnalytics();
-    return () => controller.abort();
+    function refreshWhenVisible() {
+      if (document.visibilityState === "visible") {
+        fetchAnalytics();
+      }
+    }
+
+    fetchAnalytics(true);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    const refreshInterval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchAnalytics();
+      }
+    }, 30000);
+
+    return () => {
+      controller.abort();
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      window.clearInterval(refreshInterval);
+    };
   }, []);
 
   const chartData = useMemo(
@@ -139,95 +159,55 @@ function DashboardPage() {
     year: "numeric",
   }).format(new Date());
 
+  const totalTaskCount = Number(analytics.summary.totalTasks) || 0;
+  const completedTaskCount = Number(analytics.summary.completedTasks) || 0;
+  const taskCompletionPercent =
+    totalTaskCount > 0
+      ? Math.round((completedTaskCount / totalTaskCount) * 100)
+      : 0;
+
   const metricCards = [
     {
-      title: "Total projects",
+      title: "Total Projects",
       value: analytics.summary.totalProjects,
       icon: FolderKanban,
       detail: "Projects you can access",
     },
     {
-      title: "Total tasks",
+      title: "Total Tasks",
       value: analytics.summary.totalTasks,
       icon: CheckSquare,
       detail: "Across your projects",
     },
     {
-      title: "Completed tasks",
+      title: "Completed Tasks",
       value: analytics.summary.completedTasks,
       icon: Check,
-      detail: `${analytics.summary.pendingTasks} still to do`,
+      detail: `${analytics.summary.pendingTasks} to do · ${analytics.summary.inProgressTasks} in progress`,
+      progress: taskCompletionPercent,
+    },
+    {
+      title: "Overdue Tasks",
+      value: analytics.summary.overdueTasks,
+      icon: CalendarDays,
+      detail: "Past due and not completed",
     },
   ];
 
   return (
     <div className="min-h-screen bg-[#f5f7fb] text-slate-900">
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-56 flex-col bg-[#080b0f] px-4 py-6 text-white md:flex">
-        <Link to="/dashboard" className="mb-10 flex items-center gap-3 px-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-sky-800">
-            <Check size={21} strokeWidth={3} />
-          </span>
-          <span className="text-lg font-bold tracking-tight">Task Management System</span>
-        </Link>
+      <Sidebar
+        collapsed={sidebarCollapsed}
+        onToggle={toggleSidebar}
+        onLogout={handleLogout}
+        role={user?.role}
+      />
 
-        <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
-          Workspace
-        </p>
-        <nav className="space-y-1">
-          <NavLink
-            to="/dashboard"
-            className={({ isActive }) =>
-              `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
-                isActive
-                  ? "bg-sky-900 text-white"
-                  : "text-slate-300 hover:bg-white/10"
-              }`
-            }
-          >
-            <LayoutDashboard size={18} />
-            Dashboard
-          </NavLink>
-          <NavLink
-            to="/projects"
-            className={({ isActive }) =>
-              `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
-                isActive
-                  ? "bg-sky-900 text-white"
-                  : "text-slate-300 hover:bg-white/10"
-              }`
-            }
-          >
-            <SquareKanban size={18} />
-            Projects
-          </NavLink>
-          <NavLink
-            to="/tasks"
-            className={({ isActive }) =>
-              `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
-                isActive
-                  ? "bg-sky-900 text-white"
-                  : "text-slate-300 hover:bg-white/10"
-              }`
-            }
-          >
-            <ListChecks size={18} />
-            Tasks
-          </NavLink>
-        </nav>
-
-        <div className="mt-auto">
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
-          >
-            <LogOut size={18} />
-            Log out
-          </button>
-        </div>
-      </aside>
-
-      <div className="md:pl-56">
+      <div
+        className={`transition-[padding-left] duration-300 ease-in-out ${
+          sidebarCollapsed ? "md:pl-20" : "md:pl-72"
+        }`}
+      >
         <header className="sticky top-0 z-10 border-b border-slate-200/80 bg-white/90 px-5 py-4 backdrop-blur md:px-8">
           <div className="mx-auto flex max-w-1500px flex-wrap items-center justify-between gap-4">
             <div>
@@ -240,7 +220,7 @@ function DashboardPage() {
               </p>
             </div>
 
-            <label className="flex min-w-220px flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 md:mx-8 md:max-w-sm">
+            {/* <label className="flex min-w-220px flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 md:mx-8 md:max-w-sm">
               <Search size={17} className="shrink-0 text-slate-400" />
               <input
                 type="search"
@@ -250,7 +230,7 @@ function DashboardPage() {
                 aria-label="Search projects"
                 className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
               />
-            </label>
+            </label> */}
 
             <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700">
               <CalendarDays size={17} className="text-sky-800" />
@@ -277,13 +257,45 @@ function DashboardPage() {
             >
               Tasks
             </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
+            
+            {user?.role === "MANAGER" && (
+            <NavLink
+              to="/employees"
+              className={({ isActive }) =>
+                `rounded-lg px-3 py-2 text-sm font-medium ${
+                  isActive
+                    ? "bg-sky-900 text-white"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`
+              }
+            >
+              <Users size={18} />
+              Employees
+            </NavLink>
+          )}
+
+          {user?.role === "ADMIN" && (
+            <NavLink
+              to="/users"
+              className={({ isActive }) =>
+                `rounded-lg px-3 py-2 text-sm font-medium ${
+                  isActive
+                    ? "bg-sky-900 text-white"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`
+              }
+            >
+              <Users size={18} />
+              Users
+            </NavLink>
+          )}
+            <LogoutButton
+              onLogout={handleLogout}
               className="ml-auto rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
             >
               Log out
-            </button>
+            </LogoutButton>
+
           </nav>
         </header>
 
@@ -308,13 +320,13 @@ function DashboardPage() {
 
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
             <div className="min-w-0 space-y-5">
-              <section className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+              <section className="relative isolate overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
                 <div className="relative z-10 max-w-xl">
                   <p className="text-sm font-medium text-slate-600">
                     Welcome back,
                   </p>
                   <h2 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
-                    {user?.name || "there"}!
+                    {user?.name || "there"}
                   </h2>
                   <p className="mt-2 text-slate-500">
                     Let&apos;s accomplish more today.
@@ -323,49 +335,75 @@ function DashboardPage() {
                     to="/projects"
                     className="mt-5 inline-flex items-center gap-2 rounded-full bg-sky-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-800"
                   >
-                    View projects <ArrowRight size={16} />
+                    View Projects <ArrowRight size={16} />
                   </Link>
                 </div>
-                <div className="pointer-events-none absolute -right-2 -top-8 hidden h-56 w-56 items-center justify-center rounded-full bg-sky-50 sm:flex">
+                <div className="pointer-events-none absolute -right-2 -top-8 z-0 hidden h-56 w-56 items-center justify-center rounded-full bg-sky-50 sm:flex">
                   <div className="flex h-36 w-36 items-center justify-center rounded-full border border-sky-100 bg-white text-sky-800 shadow-sm">
                     <CheckSquare size={66} strokeWidth={1.4} />
                   </div>
                 </div>
               </section>
 
-              <section
+              {canViewAnalytics && (
+                <>
+                  <section
                 aria-label="Task and project totals"
-                className="grid gap-4 sm:grid-cols-3"
+                className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
               >
-                {metricCards.map(({ title, value, icon: Icon, detail }) => (
-                  <article
-                    key={title}
-                    className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-                  >
-                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-900">
-                      <Icon size={22} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm text-slate-600">{title}</p>
-                      <p className="text-2xl font-bold">
-                        {loading ? "—" : value}
-                      </p>
-                      <p className="truncate text-xs text-slate-400">{detail}</p>
-                    </div>
-                    <ArrowRight
+                {metricCards.map(
+                  ({ title, value, icon: Icon, detail, progress }) => (
+                    <article
+                      key={title}
+                      className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+                    >
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-900">
+                        <Icon size={22} />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm text-slate-600">{title}</p>
+                        <p className="text-2xl font-bold">
+                          {loading ? "—" : value}
+                        </p>
+                        <p className="truncate text-xs text-slate-400">
+                          {detail}
+                        </p>
+                        {progress !== undefined && !loading && (
+                          <div className="mt-2">
+                            <div
+                              role="progressbar"
+                              aria-label="Overall task completion"
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              aria-valuenow={progress}
+                              className="h-1.5 overflow-hidden rounded-full bg-slate-100"
+                            >
+                              <div
+                                className="h-full rounded-full bg-sky-800 transition-[width]"
+                                style={{ width: `${progress}%` }}
+                              />
+                            </div>
+                            <p className="mt-1 text-xs font-medium text-slate-500">
+                              {progress}% complete overall
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                      {/* <ArrowRight
                       size={17}
                       className="ml-auto shrink-0 text-sky-900"
-                    />
-                  </article>
-                ))}
-              </section>
+                    /> */}
+                    </article>
+                  ),
+                )}
+                  </section>
 
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                  <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <BarChart3 size={20} className="text-sky-900" />
                     <div>
-                      <h2 className="font-bold">Task activity</h2>
+                      <h2 className="font-bold">Task Activity</h2>
                       <p className="text-xs text-slate-500">
                         Tasks created in this period, by current status
                       </p>
@@ -403,10 +441,7 @@ function DashboardPage() {
                       Loading chart...
                     </div>
                   ) : (
-                    <ChartContainer
-                      config={chartConfig}
-                      className="h-full"
-                    >
+                    <ChartContainer config={chartConfig} className="h-full">
                       <LineChart
                         data={chartData}
                         margin={{ top: 10, right: 12, left: -18, bottom: 0 }}
@@ -461,11 +496,13 @@ function DashboardPage() {
                       day.pending === 0 &&
                       day.inProgress === 0,
                   ) && (
-                  <p className="text-center text-sm text-slate-500">
-                    No task activity for this period yet.
-                  </p>
+                    <p className="text-center text-sm text-slate-500">
+                      No task activity for this period yet.
+                    </p>
                   )}
-              </section>
+                  </section>
+                </>
+              )}
             </div>
 
             <aside className="space-y-5">
@@ -473,9 +510,15 @@ function DashboardPage() {
                 <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full border-[3px] border-sky-900 bg-sky-50 text-3xl font-bold text-sky-900">
                   {user?.name?.trim()?.charAt(0)?.toUpperCase() || "U"}
                 </div>
-                <h2 className="mt-4 text-lg font-bold">{user?.name || "User"}</h2>
+                <h2 className="mt-4 text-lg font-bold">
+                  {user?.name || "User"}
+                </h2>
                 <span className="mt-2 inline-flex rounded-full bg-sky-900 px-4 py-1 text-xs font-semibold text-white">
-                  {user?.role === "MANAGER" ? "Manager" : "Employee"}
+                  {user?.role === "ADMIN"
+                    ? "Admin"
+                    : user?.role === "MANAGER"
+                      ? "Manager"
+                      : "Employee"}
                 </span>
                 {user?.email && (
                   <p className="mt-4 flex items-center justify-center gap-2 border-t border-slate-100 pt-4 text-sm text-slate-600">
@@ -485,7 +528,8 @@ function DashboardPage() {
                 )}
               </section>
 
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              {canViewAnalytics && (
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div className="mb-4 flex items-center justify-between gap-3">
                   <h2 className="font-bold">Your projects</h2>
                   <Link
@@ -521,7 +565,10 @@ function DashboardPage() {
                           )
                         : 0;
                       return (
-                        <li key={project.id} className="py-4 first:pt-0 last:pb-0">
+                        <li
+                          key={project.id}
+                          className="py-4 first:pt-0 last:pb-0"
+                        >
                           <Link
                             to="/projects"
                             className="group flex items-start gap-3"
@@ -533,6 +580,12 @@ function DashboardPage() {
                               <span className="block truncate text-sm font-semibold group-hover:text-sky-900">
                                 {project.name}
                               </span>
+
+                              {user?.role === "ADMIN" && (
+                                <span className="mt-1 block text-xs text-slate-500">
+                                  Manager: {project.creator?.name || "Unknown"}
+                                </span>
+                              )}
                               <span className="mt-1 block text-xs text-slate-500">
                                 {project.completedTasks} / {project.totalTasks}{" "}
                                 tasks completed
@@ -555,7 +608,8 @@ function DashboardPage() {
                     })}
                   </ul>
                 )}
-              </section>
+                </section>
+              )}
             </aside>
           </div>
         </main>

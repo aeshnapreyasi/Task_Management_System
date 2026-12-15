@@ -2,11 +2,19 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { setUser } from "../redux/authSlice";
-import { ArrowRight, Check, CheckSquare } from "lucide-react";
+import { ArrowRight, CheckSquare } from "lucide-react";
+import BrandMark from "./BrandMark";
+
+function formatLockDuration(remainingSeconds) {
+  const minutes = Math.max(1, Math.ceil(remainingSeconds / 60));
+  return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+}
 
 export default function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [remainingAttempts, setRemainingAttempts] = useState(null);
+  const [remainingLockTime, setRemainingLockTime] = useState("");
   const location = useLocation();
   const [error, setError] = useState(location.state?.authError || "");
   const [loading, setLoading] = useState(false);
@@ -17,6 +25,24 @@ export default function LoginForm() {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
+
+    setRemainingAttempts(null);
+    setRemainingLockTime("");
+
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail && !password) {
+      setError("Please enter your email address and password.");
+      return;
+    }
+    if (!normalizedEmail) {
+      setError("Please enter your email address.");
+      return;
+    }
+    if (!password) {
+      setError("Please enter your password.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -24,35 +50,55 @@ export default function LoginForm() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: normalizedEmail, password }),
       });
 
-      // if rate limit hits it limit
-      if (response.status === 429) {
-        const rateLimitText = await response.text();
-        try {
-          const rateLimitJson = JSON.parse(rateLimitText);
-          setError(
-            rateLimitJson.error || "Too many attempts. Please try again later.",
+      const responseText = await response.text();
+      let loginResult;
+      try {
+        loginResult = JSON.parse(responseText);
+      } catch {
+        loginResult = { message: responseText };
+      }
+
+      if (!response.ok) {
+        const message =
+          loginResult.message ||
+          loginResult.errors ||
+          loginResult.error ||
+          "Unable to sign in. Please try again.";
+        setError(message);
+
+        if (Number.isInteger(loginResult.remainingAttempts)) {
+          setRemainingAttempts(loginResult.remainingAttempts);
+        } else if (response.status === 429 && /locked/i.test(message)) {
+          setRemainingAttempts(0);
+        }
+
+        if (
+          Number.isFinite(loginResult.remainingTime) &&
+          loginResult.remainingTime > 0
+        ) {
+          setRemainingLockTime(
+            `You can try again in ${formatLockDuration(
+              loginResult.remainingTime,
+            )}.`,
           );
-        } catch {
-          setError(
-            rateLimitText || "Too many attempts. Please try again later.",
+        } else if (response.status === 429) {
+          const durationMatch = message.match(
+            /(?:locked for|try again in)\s+(\d+)\s+(minutes?|seconds?)/i,
           );
+          if (durationMatch) {
+            const durationInSeconds =
+              Number(durationMatch[1]) *
+              (/^minute/i.test(durationMatch[2]) ? 60 : 1);
+            setRemainingLockTime(
+              `You can try again in ${formatLockDuration(durationInSeconds)}.`,
+            );
+          }
         }
         return;
       }
-
-      //if normal logged-in failed
-      if (!response.ok) {
-        const errorResult = await response.json();
-        setError(errorResult.message || "Invalid credentials.");
-        return;
-      }
-
-      // 3. if response is correct then return 201
-      const loginResult = await response.json();
-      console.log(loginResult);
 
       const userResponse = await fetch("/api/auth/me", {
         credentials: "include",
@@ -81,9 +127,7 @@ export default function LoginForm() {
           <div className="absolute -right-20 -top-20 h-80 w-80 rounded-full border border-sky-700/40" />
           <div className="absolute -bottom-28 -left-20 h-96 w-96 rounded-full border border-sky-700/30" />
           <Link to="/" className="relative z-10 flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-sky-900">
-              <Check size={23} strokeWidth={3} />
-            </span>
+            <BrandMark />
             <span className="text-xl font-bold">Task Management System</span>
           </Link>
 
@@ -114,10 +158,8 @@ export default function LoginForm() {
               to="/"
               className="mb-10 inline-flex items-center gap-2 text-lg font-bold md:hidden"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sky-900 text-white">
-                <Check size={20} strokeWidth={3} />
-              </span>
-              Taskly
+              <BrandMark />
+              Task Management System
             </Link>
             <p className="text-sm font-semibold uppercase tracking-[0.16em] text-sky-800">
               Welcome back
@@ -146,7 +188,6 @@ export default function LoginForm() {
                   autoComplete="email"
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-800 focus:bg-white focus:ring-4 focus:ring-sky-900/10"
                   placeholder="name@company.com"
-                  required
                 />
               </div>
               <div>
@@ -165,8 +206,15 @@ export default function LoginForm() {
                   autoComplete="current-password"
                   placeholder="Enter your password"
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-800 focus:bg-white focus:ring-4 focus:ring-sky-900/10"
-                  required
                 />
+                <div className="mt-2 flex justify-end">
+                  <Link
+                    to="/forgot-password"
+                    className="text-sm font-medium text-sky-800 hover:underline"
+                  >
+                    Forgot Password?
+                  </Link>
+                </div>
               </div>
               {error && (
                 <p
@@ -174,6 +222,22 @@ export default function LoginForm() {
                   role="alert"
                 >
                   {error}
+                </p>
+              )}
+              {remainingAttempts !== null && (
+                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                  role="alert"
+                >
+                  {remainingAttempts} login attempt
+                  {remainingAttempts === 1 ? "" : "s"} remaining.
+                </p>
+              )}
+              {remainingLockTime && (
+                <p
+                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                  role="status"
+                >
+                  {remainingLockTime}
                 </p>
               )}
               <button
@@ -184,15 +248,6 @@ export default function LoginForm() {
                 {loading ? "Signing in..." : "Sign in"}
                 {!loading && <ArrowRight size={17} />}
               </button>
-              <p className="text-center text-sm text-slate-500">
-                Don&apos;t have an account?{" "}
-                <Link
-                  to="/"
-                  className="font-semibold text-sky-900 hover:underline"
-                >
-                  Create one
-                </Link>
-              </p>
             </form>
           </div>
         </div>
