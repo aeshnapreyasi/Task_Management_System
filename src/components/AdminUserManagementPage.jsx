@@ -355,6 +355,9 @@ const AdminUserManagementPage = () => {
                   <th scope="col" className="px-5 py-3.5 sm:px-6">
                     Role
                   </th>
+                  <th scope="col" className="px-5 py-3.5 sm:px-6">
+                    Login Status
+                  </th>
                   <th scope="col" className="px-5 py-3.5 text-right sm:px-6">
                     Actions
                   </th>
@@ -387,6 +390,27 @@ const AdminUserManagementPage = () => {
                           {user.role}
                         </span>
                       </td>
+                      <td className="px-5 py-4 sm:px-6">
+                        {(() => {
+                          const role = String(user.role).trim().toUpperCase();
+                          const loginStatus =
+                            role === "EMPLOYEE"
+                              ? String(user.loginStatus).trim().toUpperCase()
+                              : "ACTIVE";
+
+                          return (
+                            <span
+                              className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
+                                loginStatus === "LOCKED"
+                                  ? "bg-red-100 text-red-800"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {loginStatus === "LOCKED" ? "Locked" : "Active"}
+                            </span>
+                          );
+                        })()}
+                      </td>
                       <td className="px-5 py-4 text-right sm:px-6">
                         <button
                           type="button"
@@ -401,7 +425,7 @@ const AdminUserManagementPage = () => {
                 ) : (
                   <tr>
                     <td
-                      colSpan={4}
+                      colSpan={5}
                       className="px-6 py-12 text-center text-sm text-slate-500"
                     >
                       No users found.

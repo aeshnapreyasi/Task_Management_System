@@ -63,6 +63,10 @@ export default function AdminUserDetailsPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState("");
+  const [showUnlockModal, setShowUnlockModal] = useState(false);
+  const [unlockSuccess, setUnlockSuccess] = useState("");
 
   // const [deleting,setDeleting] = useState(false);
   // const [deleteError, setDeleteError] = useState("");
@@ -298,6 +302,35 @@ export default function AdminUserDetailsPage() {
     }
   };
 
+  const handleUnlockUser = async () => {
+    setUnlockError("");
+    setUnlockSuccess("");
+
+    try {
+      setUnlocking(true);
+      const response = await fetch(`/api/users/${id}/unlock`, {
+        method: "PATCH",
+        credentials: "include",
+      });
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Failed to unlock employee account");
+      }
+
+      setUserDetails((prev) => ({
+        ...prev,
+        loginStatus: "Active",
+      }));
+      setShowUnlockModal(false);
+      setUnlockSuccess("Employee account unlocked successfully.");
+    } catch (err) {
+      setUnlockError(err.message || "Failed to unlock employee account");
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#f5f7fb] text-slate-900">
       <Sidebar
@@ -452,7 +485,55 @@ export default function AdminUserDetailsPage() {
                           </span>
                         </dd>
                       </div>
+                      {userDetails.role === "EMPLOYEE" && (
+                        <div>
+                          <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                            Login status
+                          </dt>
+                          <dd className="mt-1">
+                            <span
+                              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                userDetails.loginStatus === "Locked"
+                                  ? "bg-red-100 text-red-800"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {userDetails.loginStatus === "Locked"
+                                ? "Locked"
+                                : "Active"}
+                            </span>
+                          </dd>
+                        </div>
+                      )}
                     </dl>
+                    {unlockSuccess && (
+                      <p className="mt-4 text-sm text-emerald-700">
+                        {unlockSuccess}
+                      </p>
+                    )}
+                    {user?.role === "ADMIN" &&
+                      userDetails.role === "EMPLOYEE" &&
+                      userDetails.loginStatus === "Locked" && (
+                        <div className="mt-4">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUnlockError("");
+                              setUnlockSuccess("");
+                              setShowUnlockModal(true);
+                            }}
+                            disabled={unlocking}
+                            className="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {unlocking ? "Unlocking..." : "Unlock Account"}
+                          </button>
+                          {unlockError && (
+                            <p className="mt-2 text-sm text-red-600">
+                              {unlockError}
+                            </p>
+                          )}
+                        </div>
+                      )}
                   </section>
 
                   <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -824,6 +905,46 @@ export default function AdminUserDetailsPage() {
                       className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
                     >
                       {deleting ? "deleting..." : " Delete"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            {showUnlockModal && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+                  <h2 className="text-xl font-semibold text-gray-800">
+                    Unlock Employee Account?
+                  </h2>
+
+                  <p className="mt-3 text-sm text-gray-600">
+                    Are you sure you want to unlock this employee's account?
+                  </p>
+
+                  {unlockError && (
+                    <p className="mt-3 text-sm text-red-600">{unlockError}</p>
+                  )}
+
+                  <div className="mt-6 flex justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowUnlockModal(false);
+                        setUnlockError("");
+                      }}
+                      disabled={unlocking}
+                      className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
+                    >
+                      Cancel
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleUnlockUser}
+                      disabled={unlocking}
+                      className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {unlocking ? "Unlocking..." : "Yes, Unlock"}
                     </button>
                   </div>
                 </div>
