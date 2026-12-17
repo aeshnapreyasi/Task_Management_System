@@ -18,6 +18,20 @@ import TaskProgress from "./tasksPage/TaskProgress";
 import UpdateTask from "./tasksPage/UpdateTask";
 import DeleteTask from "./tasksPage/DeleteTask";
 
+function formatProjectStartDate(value) {
+  if (!value) return "";
+
+  const datePart = String(value).slice(0, 10);
+  const [year, month, day] = datePart.split("-").map(Number);
+  if (!year || !month || !day) return "";
+
+  return new Intl.DateTimeFormat("en", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(year, month - 1, day));
+}
+
 export default function ProjectPage() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -61,6 +75,7 @@ export default function ProjectPage() {
   const [editingProject, setEditingProject] = useState(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [startDate, setStartDate] = useState("");
   const [formError, setFormError] = useState("");
 
   //to delete the task
@@ -347,6 +362,7 @@ export default function ProjectPage() {
     setEditingProject(null);
     setName("");
     setDescription("");
+    setStartDate("");
     setSelectedEmployees([]);
     setSelectedManager("");
     setManagerSearch("");
@@ -416,9 +432,15 @@ export default function ProjectPage() {
   async function handleSubmit(event) {
     event.preventDefault();
     setFormError("");
+    const isEditing = Boolean(editingProject);
 
     if (!name.trim()) {
       setFormError("Project name is required.");
+      return;
+    }
+
+    if (!isEditing && !startDate) {
+      setFormError("Start date is required.");
       return;
     }
 
@@ -436,8 +458,6 @@ export default function ProjectPage() {
     try {
       setSaving(true);
 
-      const isEditing = Boolean(editingProject);
-
       const response = await fetch(
         isEditing ? `/api/projects/${editingProject.id}` : "/api/projects",
         {
@@ -450,6 +470,7 @@ export default function ProjectPage() {
             name: name.trim(),
             description: description.trim(),
             employeeIds: selectedEmployees,
+            ...(!isEditing && { startDate }),
             ...(isAdmin && { managerId: selectedManager }),
           }),
         },
@@ -470,6 +491,7 @@ export default function ProjectPage() {
       setEditingProject(null);
       setName("");
       setDescription("");
+      setStartDate("");
       setSelectedEmployees([]);
 
       await fetchProjects();
@@ -618,7 +640,7 @@ export default function ProjectPage() {
         }`}
       >
         <header className="sticky top-0 z-10 border-b border-slate-200/80 bg-white/90 px-5 py-4 backdrop-blur md:px-8">
-          <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-4">
+          <div className="mx-auto flex max-w-375 flex-wrap items-center justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-800">
                 Workspace
@@ -629,7 +651,7 @@ export default function ProjectPage() {
               </p>
             </div>
 
-            <label className="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 md:mx-8 md:max-w-sm">
+            <label className="flex min-w-55 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 md:mx-8 md:max-w-sm">
               <Search size={17} className="shrink-0 text-slate-400" />
               <input
                 type="search"
@@ -659,7 +681,7 @@ export default function ProjectPage() {
             </div>
           </div>
 
-          <nav className="mx-auto mt-4 flex max-w-[1500px] items-center gap-2 md:hidden">
+          <nav className="mx-auto mt-4 flex max-w-375 items-center gap-2 md:hidden">
             <Link
               to="/dashboard"
               className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
@@ -687,7 +709,7 @@ export default function ProjectPage() {
           </nav>
         </header>
 
-        <main className="mx-auto max-w-[1500px] px-5 py-6 md:px-8 md:py-8">
+        <main className="mx-auto max-w-375 px-5 py-6 md:px-8 md:py-8">
           {isManager && (
             <div className="mb-5 flex justify-end md:hidden">
               <button
@@ -806,6 +828,15 @@ export default function ProjectPage() {
                       <p className="mt-2 min-h-12 wrap-break-words text-sm leading-6 text-slate-500">
                         {project.description || "No description added yet."}
                       </p>
+
+                      {formatProjectStartDate(project.startDate) && (
+                        <div className="mt-3 flex items-center gap-2 text-sm text-slate-600">
+                          <CalendarDays size={15} className="text-slate-400" />
+                          <span>
+                            Start Date: {formatProjectStartDate(project.startDate)}
+                          </span>
+                        </div>
+                      )}
 
                       <div className="mt-3">
                         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -1006,6 +1037,25 @@ export default function ProjectPage() {
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none placeholder:text-slate-400 focus:border-sky-800 focus:bg-white focus:ring-4 focus:ring-sky-900/10"
                   />
                 </div>
+
+                {!editingProject && (
+                  <div>
+                    <label
+                      htmlFor="project-start-date"
+                      className="mb-2 block text-sm font-medium text-slate-700"
+                    >
+                      Start Date
+                    </label>
+                    <input
+                      id="project-start-date"
+                      type="date"
+                      value={startDate}
+                      onChange={(event) => setStartDate(event.target.value)}
+                      required
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none focus:border-sky-800 focus:bg-white focus:ring-4 focus:ring-sky-900/10"
+                    />
+                  </div>
+                )}
 
                 {isAdmin && (
                   <div>
@@ -1225,7 +1275,7 @@ export default function ProjectPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="task-modal-title"
-            className="flex h-[calc(100vh-2rem)] max-h-[900px] w-full max-w-3xl cursor-auto flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl"
+            className="flex h-[calc(100vh-2rem)] max-h-225 w-full max-w-3xl cursor-auto flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl"
           >
             {/* Task modal header */}
             <div className="mb-6 flex items-start justify-between gap-4">
