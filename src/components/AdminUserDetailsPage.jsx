@@ -63,6 +63,10 @@ export default function AdminUserDetailsPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState("");
+  const [showUnlockModal, setShowUnlockModal] = useState(false);
+  const [unlockSuccess, setUnlockSuccess] = useState("");
 
   // const [deleting,setDeleting] = useState(false);
   // const [deleteError, setDeleteError] = useState("");
@@ -298,6 +302,35 @@ export default function AdminUserDetailsPage() {
     }
   };
 
+  const handleUnlockUser = async () => {
+    setUnlockError("");
+    setUnlockSuccess("");
+
+    try {
+      setUnlocking(true);
+      const response = await fetch(`/api/users/${id}/unlock`, {
+        method: "PATCH",
+        credentials: "include",
+      });
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Failed to unlock employee account");
+      }
+
+      setUserDetails((prev) => ({
+        ...prev,
+        loginStatus: "Active",
+      }));
+      setShowUnlockModal(false);
+      setUnlockSuccess("Employee account unlocked successfully.");
+    } catch (err) {
+      setUnlockError(err.message || "Failed to unlock employee account");
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#f5f7fb] text-slate-900">
       <Sidebar
@@ -338,12 +371,12 @@ export default function AdminUserDetailsPage() {
           <p className="mt-6 text-red-600">{error}</p>
         ) : userDetails ? (
           <div className="mt-7 space-y-5">
-            <section className="flex flex-col gap-5 rounded-2xl border border-slate-200 bg-gradient-to-r from-white to-sky-50 p-5 shadow-sm sm:flex-row sm:items-center sm:p-7">
+            <section className="flex flex-col gap-5 rounded-2xl border border-slate-200 bg-linear-to-r from-white to-sky-50 p-5 shadow-sm sm:flex-row sm:items-center sm:p-7">
               <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-sky-900 text-2xl font-bold text-white shadow-sm">
                 {userDetails.name?.trim()?.charAt(0)?.toUpperCase() || "U"}
               </div>
               <div className="min-w-0 flex-1">
-                <h2 className="break-words text-2xl font-bold tracking-tight text-slate-900">
+                <h2 className="wrap-break-words text-2xl font-bold tracking-tight text-slate-900">
                   {userDetails.name}
                 </h2>
                 <p className="mt-1 flex items-center gap-2 break-all text-sm text-slate-600">
@@ -409,7 +442,7 @@ export default function AdminUserDetailsPage() {
                         <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                           Full name
                         </dt>
-                        <dd className="mt-1 break-words font-medium text-slate-800">
+                        <dd className="mt-1 wrap-break-words font-medium text-slate-800">
                           {userDetails.name}
                         </dd>
                       </div>
@@ -452,7 +485,55 @@ export default function AdminUserDetailsPage() {
                           </span>
                         </dd>
                       </div>
+                      {userDetails.role === "EMPLOYEE" && (
+                        <div>
+                          <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                            Login status
+                          </dt>
+                          <dd className="mt-1">
+                            <span
+                              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                userDetails.loginStatus === "Locked"
+                                  ? "bg-red-100 text-red-800"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {userDetails.loginStatus === "Locked"
+                                ? "Locked"
+                                : "Active"}
+                            </span>
+                          </dd>
+                        </div>
+                      )}
                     </dl>
+                    {unlockSuccess && (
+                      <p className="mt-4 text-sm text-emerald-700">
+                        {unlockSuccess}
+                      </p>
+                    )}
+                    {user?.role === "ADMIN" &&
+                      userDetails.role === "EMPLOYEE" &&
+                      userDetails.loginStatus === "Locked" && (
+                        <div className="mt-4">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUnlockError("");
+                              setUnlockSuccess("");
+                              setShowUnlockModal(true);
+                            }}
+                            disabled={unlocking}
+                            className="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {unlocking ? "Unlocking..." : "Unlock Account"}
+                          </button>
+                          {unlockError && (
+                            <p className="mt-2 text-sm text-red-600">
+                              {unlockError}
+                            </p>
+                          )}
+                        </div>
+                      )}
                   </section>
 
                   <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -533,7 +614,7 @@ export default function AdminUserDetailsPage() {
                           >
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <p className="break-words font-medium text-slate-800">
+                                <p className="wrap-break-words font-medium text-slate-800">
                                   {project.name}
                                 </p>
                                 {project.description && (
@@ -572,7 +653,7 @@ export default function AdminUserDetailsPage() {
                           <li key={task.id} className="py-3 first:pt-0 last:pb-0">
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <p className="break-words font-medium text-slate-800">
+                                <p className="wrap-break-words font-medium text-slate-800">
                                   {task.title}
                                 </p>
                                 <p className="mt-1 text-sm text-slate-500">
@@ -824,6 +905,46 @@ export default function AdminUserDetailsPage() {
                       className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
                     >
                       {deleting ? "deleting..." : " Delete"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            {showUnlockModal && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+                  <h2 className="text-xl font-semibold text-gray-800">
+                    Unlock Employee Account?
+                  </h2>
+
+                  <p className="mt-3 text-sm text-gray-600">
+                    Are you sure you want to unlock this employee's account?
+                  </p>
+
+                  {unlockError && (
+                    <p className="mt-3 text-sm text-red-600">{unlockError}</p>
+                  )}
+
+                  <div className="mt-6 flex justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowUnlockModal(false);
+                        setUnlockError("");
+                      }}
+                      disabled={unlocking}
+                      className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
+                    >
+                      Cancel
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleUnlockUser}
+                      disabled={unlocking}
+                      className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {unlocking ? "Unlocking..." : "Yes, Unlock"}
                     </button>
                   </div>
                 </div>
