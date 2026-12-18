@@ -14,11 +14,13 @@ import {
   taskPriorityColors,
   taskStatusColors,
 } from "./tasksPage/taskDisplayStyles";
+import TaskRemarks from "./tasksPage/TaskRemarks";
 
 const taskStatusLabels = {
   TODO: "To do",
   IN_PROGRESS: "In progress",
   COMPLETED: "Completed",
+  ON_HOLD: "On hold",
 };
 
 async function requestTasks(
@@ -311,6 +313,7 @@ function TasksPage() {
                       <option value="TODO">To do</option>
                       <option value="IN_PROGRESS">In progress</option>
                       <option value="COMPLETED">Completed</option>
+                      <option value="ON_HOLD">On hold</option>
                     </select>
                   )}
                 </div>
@@ -392,6 +395,7 @@ function TasksPage() {
                                 Completed by:{" "}
                                 {task.completedByName ||
                                   task.completedBy?.name ||
+                                  task.completedByUser?.name ||
                                   "—"}
                               </p>
                               <p>
@@ -436,10 +440,17 @@ function TasksPage() {
                           >
                             {Object.entries(taskStatusLabels).map(
                               ([status, label]) => (
-                                <option key={status} value={status}>
-                                  {label}
-                                </option>
+                                status === "ON_HOLD" ? null : (
+                                  <option key={status} value={status}>
+                                    {label}
+                                  </option>
+                                )
                               ),
+                            )}
+                            {task.status === "ON_HOLD" && (
+                              <option value="ON_HOLD" disabled>
+                                On hold
+                              </option>
                             )}
                           </select>
                         )}
@@ -458,6 +469,20 @@ function TasksPage() {
                       >
                         <ArrowRight size={17} />
                       </Link> */}
+                      </div>
+                      <div className="sm:col-span-2">
+                        <TaskRemarks
+                          task={task}
+                          onStatusUpdated={(taskId, status) =>
+                            setTasks((currentTasks) =>
+                              currentTasks.map((currentTask) =>
+                                currentTask.id === taskId
+                                  ? { ...currentTask, status }
+                                  : currentTask,
+                              ),
+                            )
+                          }
+                        />
                       </div>
                     </article>
                   ))}
