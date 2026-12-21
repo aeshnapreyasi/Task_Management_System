@@ -1347,6 +1347,7 @@ export default function ProjectPage() {
                       tasksLoading={tasksLoading}
                       tasksError={tasksError}
                       isManager={isManager}
+                      canEditTasks={isManager || isAdmin}
                       canDeleteTasks={isManager || isAdmin}
                       onStatusChange={handleStatusChange}
                       onEditTask={(task) => setEditingTask(task)}
@@ -1360,7 +1361,7 @@ export default function ProjectPage() {
                       }
                     />
 
-                    {isManager && edititingTask && (
+                    {(isManager || isAdmin) && edititingTask && (
                       <UpdateTask
                         task={edititingTask}
                         onClose={() => setEditingTask(null)}

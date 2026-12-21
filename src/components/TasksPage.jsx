@@ -7,6 +7,7 @@ import LogoutButton from "./LogoutButton";
 import {
   ArrowRight,
   CheckSquare,
+  ChevronDown,
   FolderKanban,
 } from "lucide-react";
 import { clearUser } from "../redux/authSlice";
@@ -65,6 +66,7 @@ function TasksPage() {
   const [pagination, setPagination] = useState({}); //store the pagination info received from the backend
 
   const [showOverdue, setShowOverdue] = useState(false);
+  const [expandedTaskIds, setExpandedTaskIds] = useState(() => new Set());
 
   const isManager = user?.role === "MANAGER";
   const isAdmin = user?.role === "ADMIN";
@@ -152,6 +154,18 @@ function TasksPage() {
     } finally {
       setUpdatingTaskId(null);
     }
+  }
+
+  function toggleTaskDetails(taskId) {
+    setExpandedTaskIds((currentIds) => {
+      const nextIds = new Set(currentIds);
+      if (nextIds.has(taskId)) {
+        nextIds.delete(taskId);
+      } else {
+        nextIds.add(taskId);
+      }
+      return nextIds;
+    });
   }
 
   async function handleLogout() {
@@ -366,11 +380,14 @@ function TasksPage() {
               </div>
             ) : (
               <>
-                <div className="divide-y divide-slate-100">
-                  {tasks.map((task) => (
+                <div className="space-y-4 bg-slate-50/70 p-4 sm:p-5">
+                  {tasks.map((task) => {
+                    const detailsExpanded = expandedTaskIds.has(task.id);
+
+                    return (
                     <article
                       key={task.id}
-                      className="grid gap-4 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6"
+                      className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-5"
                     >
                       <div className="flex min-w-0 items-start gap-3">
                         <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-900">
@@ -408,52 +425,39 @@ function TasksPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3 sm:justify-end">
-                        {isManager ? (
-                          <span
-                            className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                              taskStatusColors[task.status] ||
-                              "bg-slate-100 text-slate-600"
-                            }`}
-                          >
-                            {taskStatusLabels[task.status] || task.status}
-                          </span>
-                        ) : (
-                          <label
-                            className="sr-only"
-                            htmlFor={`status-${task.id}`}
-                          >
-                            Status for {task.title}
-                          </label>
-                        )}
-                        {!isManager && (
-                          <select
-                            id={`status-${task.id}`}
-                            value={task.status}
-                            onChange={(event) =>
-                              handleStatusChange(task.id, event.target.value)
-                            }
-                            disabled={updatingTaskId === task.id}
-                            className={`rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none transition focus:border-sky-800 disabled:opacity-60 ${
-                              taskStatusColors[task.status] ||
-                              "bg-white text-slate-900"
-                            }`}
-                          >
-                            {Object.entries(taskStatusLabels).map(
-                              ([status, label]) => (
-                                status === "ON_HOLD" ? null : (
-                                  <option key={status} value={status}>
-                                    {label}
-                                  </option>
-                                )
-                              ),
-                            )}
-                            {task.status === "ON_HOLD" && (
-                              <option value="ON_HOLD" disabled>
-                                On hold
-                              </option>
-                            )}
-                          </select>
-                        )}
+                        <label
+                          className="sr-only"
+                          htmlFor={`status-${task.id}`}
+                        >
+                          Status for {task.title}
+                        </label>
+                        <select
+                          id={`status-${task.id}`}
+                          value={task.status}
+                          onChange={(event) =>
+                            handleStatusChange(task.id, event.target.value)
+                          }
+                          disabled={updatingTaskId === task.id}
+                          className={`rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none transition focus:border-sky-800 disabled:opacity-60 ${
+                            taskStatusColors[task.status] ||
+                            "bg-white text-slate-900"
+                          }`}
+                        >
+                          {Object.entries(taskStatusLabels).map(
+                            ([status, label]) => (
+                              status === "ON_HOLD" ? null : (
+                                <option key={status} value={status}>
+                                  {label}
+                                </option>
+                              )
+                            ),
+                          )}
+                          {task.status === "ON_HOLD" && (
+                            <option value="ON_HOLD" disabled>
+                              On hold
+                            </option>
+                          )}
+                        </select>
                         <span
                           className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
                             taskPriorityColors[task.priority] ||
@@ -462,6 +466,21 @@ function TasksPage() {
                         >
                           {task.priority || "MEDIUM"}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => toggleTaskDetails(task.id)}
+                          aria-expanded={detailsExpanded}
+                          aria-controls={`task-details-${task.id}`}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-3 py-2 text-xs font-semibold text-sky-900 transition hover:bg-sky-50"
+                        >
+                          Details
+                          <ChevronDown
+                            size={15}
+                            className={`transition-transform duration-300 ${
+                              detailsExpanded ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
                         {/* <Link
                         to="/projects"
                         aria-label={`Open projects to manage ${task.title}`}
@@ -484,8 +503,24 @@ function TasksPage() {
                           }
                         />
                       </div>
+                      <div
+                        id={`task-details-${task.id}`}
+                        className={`sm:col-span-2 grid transition-[grid-template-rows] duration-300 ease-in-out ${
+                          detailsExpanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+                        }`}
+                      >
+                        <div className="overflow-hidden">
+                          <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+                            <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">
+                              {task.description?.trim() ||
+                                "No description available."}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {pagination.totalPages > 1 && (
